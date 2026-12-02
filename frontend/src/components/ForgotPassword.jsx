@@ -12,10 +12,10 @@ function ForgotPassword() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axios.post(`${BASE_URL}/api/reset_password/`, { email });
-      setMessage('Password reset link sent. Check your inbox!');
+      await axios.post(`${BASE_URL}/api/auth/password-reset/request/`, { email });
+      setMessage('If an account with that email exists, a reset link has been sent.');
     } catch (err) {
-      setMessage('Failed to send reset link.');
+      setMessage(err.response?.status === 429 ? 'Too many requests. Try again later.' : 'Failed to send reset link.');
     }
   };
 
