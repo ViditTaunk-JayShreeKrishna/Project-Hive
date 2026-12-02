@@ -1,32 +1,32 @@
 # Project-Hive — Implementation Plan (E1–E3)
 
-**Document 목적**: Requirement_Analyst의 “현재 런” Business Analysis(BA) 결과를 소스 오브 트루스로 삼아, 승인 전(Pending Approval) 상태의 3대 개선사항(E1–E3)에 대한 실무형 구현 계획을 정리한다.  
-**중요**: 본 문서는 “계획”이며, 어떤 코드/설정/마이그레이션/의존성 변경도 수행하지 않는다. GitHub 작업은 Design_Architecture 단독 수행.
+**Document Purpose**: This document sets out a practical implementation plan for the three enhancements (E1–E3), which remain Pending Approval, using the current-run Business Analysis (BA) findings from Requirement_Analyst as the source of truth.
+**Important**: This is a planning document only. No code, configuration, migration, or dependency changes are performed. All GitHub work is performed exclusively by Design_Architecture.
 
 ---
 
 ## 0. Scope, Status, and Constraints
 
 ### 0.1 Enhancements in scope (preserve BA order)
-- **E1 (P1)**: 생성된 프로젝트 플랜 **영속 저장**, 고유 ID 반환, **My Projects/History** 제공 + **소유권/접근제어**
-- **E2 (P1)**: **토큰 기반** 비밀번호 재설정(Password Reset) **엔드투엔드** 구현
-- **E3 (P2)**: 성능/신뢰성 개선
-  - 추천 모델/데이터셋 **요청당 재로드 제거**
-  - AI 생성 endpoint 보호(안전한 에러/입력 검증/남용 방지 등)
-  - **CORS/CSRF** 운영 정렬(verified findings 기반)
+- **E1 (P1)**: **Persist** generated project plans, return unique IDs, provide **My Projects/History**, and enforce **ownership/access controls**.
+- **E2 (P1)**: Implement **end-to-end token-based password reset**.
+- **E3 (P2)**: Improve performance and reliability.
+  - **Eliminate per-request reloading** of the recommendation model and dataset.
+  - Protect the AI-generation endpoint (safe errors, input validation, abuse prevention, etc.).
+  - Align **CORS/CSRF** settings for production, based on verified findings.
 
 ### 0.2 Approval status
 - **All enhancements are “Pending Approval”**  
-  - BA는 권고사항을 제시했으나, “승인됨(Approved)”으로 기록된 근거는 제공되지 않음.
+  - The BA provided recommendations, but no evidence was provided that they were recorded as **Approved**.
 
 ### 0.3 Verified facts (from BA run; do not invent)
 Backend:
-- Django + DRF + SimpleJWT + corsheaders 사용
-- SQLite DB 설정
-- Gemini 연동: `google.generativeai`
-- 추천: `joblib`로 `project_suggestion_model.pkl` 로드 + `pandas`로 `project_dataset.csv` 로드 + TF-IDF cosine similarity
-- Password reset는 **dummy placeholder**
-- 자동화 테스트는 사실상 없음
+- Uses Django + DRF + SimpleJWT + corsheaders.
+- SQLite database is configured.
+- Gemini integration: `google.generativeai`.
+- Recommendation pipeline: `joblib` loads `project_suggestion_model.pkl` + `pandas` loads `project_dataset.csv` + TF-IDF cosine similarity.
+- Password reset is a **dummy placeholder**.
+- There are effectively no automated tests.
 
 Verified file paths (backend):
 - `backend/projecthive/settings.py`
@@ -42,13 +42,13 @@ Verified file paths (backend):
 - `README.md`
 
 Frontend:
-- README에 React + Tailwind 언급(코드 구조는 본 런에서 **미검증**)
-- SPA catch-all 서빙 존재: `FrontendAppView`가 `index.html` 제공
+- The README mentions React + Tailwind (the frontend code structure was **not verified** during this run).
+- SPA catch-all serving is present: `FrontendAppView` serves `index.html`.
 
 ### 0.4 Non-goals (explicit)
-- 애플리케이션 코드/테스트/마이그레이션/설정 변경 **실행 금지** (본 단계는 문서/계획만)
-- GitHub branch/file/commit/PR 작업 **금지** (Design_Architecture만 수행)
-- Jira/Confluence 사용 금지
+- **Do not perform** application code, test, migration, or configuration changes (this phase is documentation/planning only).
+- **Do not perform** GitHub branch/file/commit/PR operations (Design_Architecture performs these exclusively).
+- Do not use Jira or Confluence.
 
 ---
 
@@ -56,57 +56,57 @@ Frontend:
 
 ### 1.1 Existing APIs (verified)
 - Auth:
-  - `POST /signup/` → 회원가입
-  - `POST /login/` → JWT access/refresh 발급
+  - `POST /signup/` → user registration.
+  - `POST /login/` → issues JWT access/refresh tokens.
 - Suggestions:
-  - `POST /suggest/` (auth required) → 추천 5개 반환  
-    - 문제: 요청마다 모델+CSV 로드
+  - `POST /suggest/` (auth required) → returns five recommendations.
+    - Issue: the model and CSV are loaded on every request.
 - AI generation:
-  - `POST /generate-project-details/` (CSRF exempt) → Gemini로 description 생성, **id=1 고정 반환**, 저장 없음
+  - `POST /generate-project-details/` (CSRF exempt) → generates a description using Gemini, always returns the fixed **id=1**, and does not persist the result.
 - Password reset:
-  - `POST /reset_password/` → 콘솔 이메일로 “reset link” 텍스트만 전송(실제 토큰/비번 변경 없음)
+  - `POST /reset_password/` → sends only “reset link” text through the console email backend (no actual token or password change).
 - Project read:
-  - `GET /project/<int:pk>/` → Project 모델 단건 조회
+  - `GET /project/<int:pk>/` → retrieves a single Project model record.
 - CSRF helper:
   - `GET /get-csrf-token/`
 
 ### 1.2 Key risks/issues (verified)
-- `SECRET_KEY` 하드코딩(보안 리스크)
-- CSRF middleware 중복 및 일부 endpoint의 `csrf_exempt` 사용으로 보안 posture 혼재
-- Password reset 기능 미완성(README 기능 주장과 불일치)
-- 추천/데이터셋 요청당 로드(성능 병목)
-- 테스트 부재
+- `SECRET_KEY` is hardcoded (security risk).
+- Duplicate CSRF middleware and use of `csrf_exempt` on some endpoints result in an inconsistent security posture.
+- Password reset is incomplete (inconsistent with the feature claim in the README).
+- The recommendation model/dataset is loaded on every request (performance bottleneck).
+- Lack of tests.
 
 ---
 
 ## 2. Implementation Approach (High-level)
 
 ### Guiding principles
-- **Verified facts 기반**으로만 계획 수립.  
-- 설계/구현 시 “ownership controls(소유권)”을 최우선 고려: 사용자별 데이터 격리.
-- API는 **점진적 확장**: 기존 endpoint를 유지하되, 신규 endpoint를 추가하거나 기존 endpoint의 response를 확장하는 방식(호환성 고려).
-- 운영환경(CORS/CSRF/Email provider)은 현재 repo 설정의 증거를 기준으로 “정렬 필요”만 명시하고, 구체 값은 **결정 사항(Open Decision)** 으로 둔다.
+- Build the plan using **verified facts only**.
+- During design/implementation, prioritize ownership controls: isolate each user’s data.
+- Expand APIs **incrementally**: retain existing endpoints while adding new endpoints or extending existing responses, with compatibility in mind.
+- For production settings (CORS/CSRF/email provider), state only that alignment is required based on evidence in the current repository; leave specific values as **Open Decisions**.
 
 ### Cross-cutting prerequisites (all enhancements)
-- (P0) **Frontend 코드 구조/라우팅/상태관리 방식 확인 필요**  
-  - BA 런에서는 frontend 폴더 상세 확인이 없어, 경로/컴포넌트 파일을 “Verified”로 명시할 수 없음.
-- (P0) 배포 환경에서 사용 가능한 환경변수 목록/비밀관리 방식 확인 필요
-- (P0) API prefix 정책 확인  
-  - 현재 catch-all 라우팅이 `(?!api/)`로 되어 있으나, 실제 endpoint는 `/signup/` 등으로 보임. API 네임스페이스를 정할지 결정 필요.
+- (P0) **Frontend code structure, routing, and state-management approach must be verified**.
+  - The frontend folder was not inspected in detail during the BA run, so paths/component files cannot be labelled as “Verified”.
+- (P0) Verify the environment variables available in the deployment environment and the secrets-management approach.
+- (P0) Verify the API prefix policy.
+  - The current catch-all route uses `(?!api/)`, while the actual endpoints appear to use paths such as `/signup/`. A decision is needed on whether to establish an API namespace.
 
 ---
 
 ## 3. Enhancement E1 (P1) — Persist Generated Project Plans + My Projects/History
 
 ### 3.1 Scope (Pending Approval)
-- 생성된 프로젝트 디테일(플랜)을 DB에 저장하고, 사용자별 “My Projects/History” 조회를 제공한다.
-- 고유 ID를 생성하여 응답에 포함한다.
-- 소유권 기반 접근제어(본인만 조회/수정/삭제)를 제공한다.
+- Persist generated project details/plans in the database and provide a user-specific “My Projects/History” view.
+- Generate a unique ID and include it in the response.
+- Provide ownership-based access control so that only the owner can view, update, or delete a project.
 
 ### 3.2 Problem & business value (from BA)
-- **문제(증거)**: `generate_project_details`가 저장 없이 `id: 1` 고정 반환  
+- **Problem (evidence)**: `generate_project_details` always returns the fixed `id: 1` without saving the result.
   - `backend/core/views.py`
-- **가치**: 재방문/회고/공유 기반 UX 개선, retention 증가, 향후 기능 확장 기반 마련
+- **Value**: Improves the user experience for returning to, reviewing, and sharing projects; increases retention; and creates a foundation for future feature expansion.
 
 ### 3.3 Affected components (verified paths only)
 Backend:
@@ -118,10 +118,10 @@ Backend:
 - Tests: `backend/core/tests.py`
 
 Frontend:
-- **미검증**(확인 후 파일 경로 확정 필요)
+- **Unverified** (confirm before finalizing file paths).
 
 ### 3.4 Proposed data model changes (Pending Approval)
-> **Verified**: `Project` 모델이 존재하나, 현재 생성/리스트/소유권 필드 활용 흐름은 없음.
+> **Verified**: The `Project` model exists, but no current create/list flow or use of ownership fields was identified.
 
 #### Option A (likely): Reuse/extend existing `Project` model
 - Add ownership field:
@@ -133,13 +133,13 @@ Frontend:
   - `generated_text = TextField` (or map to existing fields if structured)
   - timestamps (if not present): `created_at`, `updated_at`
 
-**Open Decision**: 현재 `Project` 모델 필드가 다수(설명/tech stack 등)로 분리되어 있을 가능성이 있으므로, Gemini의 단일 `response.text`를 어디에 저장할지 결정 필요.
+**Open Decision**: The existing `Project` model may contain multiple separate fields (description, tech stack, etc.), so a decision is needed on where to store Gemini’s single `response.text` output.
 
 #### Option B: Create new model (e.g., `GeneratedProjectPlan`)
-- 장점: 기존 `Project`를 깨지 않고, 생성 결과를 그대로 저장 가능
-- 단점: 데이터 모델이 2개로 분리되어 UI/조회가 복잡해질 수 있음
+- Advantage: Can store generated results as-is without disrupting the existing `Project` model.
+- Disadvantage: Separating the data into two models may complicate the UI and retrieval flow.
 
-**Assumption**: 최소 리스크로는 Option A(기존 Project 확장)가 유리하나, 실제 필드 구조 확인 후 결정.
+**Assumption**: Option A (extending the existing Project model) may carry the lowest risk, but the decision must be made after inspecting the actual field structure.
 
 ### 3.5 API changes (Pending Approval)
 #### New endpoints (recommended)
@@ -159,9 +159,9 @@ Frontend:
 - `POST /generate-project-details/`
   - Change response to include actual persisted `project_id`
   - Optionally, add query/body flag: `save=true` (default true?)  
-    - **Open Decision**: 자동 저장 vs 사용자 선택 저장
+     - **Open Decision**: Automatic saving versus saving only when explicitly selected by the user.
 
-**Compatibility note**: 기존 응답의 `id`가 항상 1이므로, 프론트/클라이언트는 실제로 활용 중일 가능성이 낮지만, breaking change 방지 위해 `id`를 `project_id`로 추가하고 `id`는 deprecated로 유지하는 방안 고려.
+**Compatibility note**: Since the current response always returns `id: 1`, the frontend/client may not be relying on it meaningfully. To avoid a breaking change, consider adding `project_id` while retaining `id` as a deprecated field.
 
 ### 3.6 Security & access control
 - Ensure JWT auth required on list/retrieve/update/delete
@@ -257,16 +257,16 @@ Frontend:
 ## 4. Enhancement E2 (P1) — Real Tokenized Password Reset (End-to-End)
 
 ### 4.1 Scope (Pending Approval)
-- Dummy password reset endpoint를 대체/확장하여 다음을 제공:
-  - Reset request (email 제출)
-  - Token 생성(만료/1회성)
-  - Email로 reset link 발송
-  - Confirm endpoint로 새 비밀번호 설정
+- Replace or extend the dummy password-reset endpoint to provide the following:
+  - Reset request (email submission).
+  - Token generation (with expiration and single-use behavior).
+  - Send a reset link by email.
+  - Set a new password through a confirmation endpoint.
 
 ### 4.2 Problem & business value (from BA)
-- **문제(증거)**: `ResetPasswordView`는 더미 메세지 전송만 하고 실제 변경 불가  
+- **Problem (evidence)**: `ResetPasswordView` sends only a dummy message and cannot actually change the password.
   - `backend/core/views.py`
-- **가치**: 운영 필수 기능, 사용자 지원 비용 절감, 신뢰성/보안성 확보
+- **Value**: An essential operational feature that reduces user-support costs and improves reliability and security.
 
 ### 4.3 Affected components (verified paths)
 Backend:
@@ -276,42 +276,42 @@ Backend:
 - `backend/core/tests.py`
 
 Frontend:
-- 미검증 (reset UI 필요)
+- **Unverified** (a reset UI is required).
 
 ### 4.4 Proposed API design (Pending Approval)
 
 #### Recommended endpoints
 - `POST /auth/password-reset/request`
   - Body: `{ "email": "user@example.com" }`
-  - Response: always `200` with generic message (user enumeration 방지)
+  - Response: always `200` with a generic message (to prevent user enumeration).
 - `POST /auth/password-reset/confirm`
   - Body: `{ "uid": "...", "token": "...", "new_password": "...", "confirm_password": "..." }`
   - Response: 200 success or 400 invalid/expired
 
-**Compatibility**: 기존 `POST /reset_password/`를 유지할지, deprecate할지 결정 필요.
+**Compatibility**: A decision is needed on whether to retain or deprecate the existing `POST /reset_password/` endpoint.
 
 ### 4.5 Token strategy (Pending Approval; decision required)
-**Option A (recommended)**: Django 내장 `PasswordResetTokenGenerator` + uidb64
-- 장점: 검증된 표준, 구현 간단
-- 단점: 이메일 템플릿/링크 구성 필요
+**Option A (recommended)**: Django’s built-in `PasswordResetTokenGenerator` + `uidb64`.
+- Advantages: Established standard; straightforward to implement.
+- Disadvantages: Requires email templates and reset-link construction.
 
-**Option B**: 자체 signed token (e.g., Django signing)
-- 장점: payload 커스터마이징
-- 단점: 보안 설계 부담
+**Option B**: Custom signed token (e.g., Django signing).
+- Advantages: Allows payload customization.
+- Disadvantages: Increases security-design responsibility.
 
 ### 4.6 Email delivery (verified vs open)
-- Verified: 현재 `EMAIL_BACKEND`는 console backend (`backend/projecthive/settings.py`)
-- Open decision: 운영용 SMTP/Email provider 선택 및 환경변수 구성
+- Verified: The current `EMAIL_BACKEND` is the console backend (`backend/projecthive/settings.py`).
+- Open decision: Select a production SMTP/email provider and configure its environment variables.
 
 ### 4.7 Security considerations
-- Request endpoint: enumeration 방지 (항상 200)
+- Request endpoint: prevent account enumeration (always return 200).
 - Rate limiting / throttling:
-  - DRF throttling을 활용할지(의존성 추가 없이 가능) 결정 필요
+  - Decide whether to use DRF throttling (which may be possible without adding dependencies).
 - Token lifetime:
-  - 기본 Django 토큰은 패스워드 변경 시 invalidation 등 포함
-  - 만료 시간 정책은 별도 결정 필요
-- Reset 이후:
-  - 기존 JWT 무효화 정책은 현재 시스템에서 별도 관리가 없으므로 **Open Decision**
+  - Django’s default tokens include invalidation behavior when the password changes.
+  - The token-expiration policy requires a separate decision.
+- After a reset:
+  - The current system does not separately manage invalidation of existing JWTs, so this is an **Open Decision**.
 
 ### 4.8 Ordered development tasks
 
@@ -388,19 +388,19 @@ Frontend:
 ## 5. Enhancement E3 (P2) — Performance & Reliability Improvements
 
 ### 5.1 Scope (Pending Approval)
-- 추천 endpoint에서 모델/데이터를 요청마다 로드하지 않도록 개선
-- AI generation endpoint 안정화/보호
-- 운영 CORS/CSRF 설정 정렬(verified findings 기반으로 “정렬 필요”만 명시)
+- Improve the recommendation endpoint so it does not load the model/data on every request.
+- Stabilize and protect the AI-generation endpoint.
+- Align production CORS/CSRF settings (state only that alignment is required, based on verified findings).
 
 ### 5.2 Problem & business value (from BA)
-- **문제(증거)**:
-  - `/suggest/` 요청마다 `joblib.load` + `pd.read_csv` 수행 → 성능 병목  
+- **Problem (evidence)**:
+  - `/suggest/` executes `joblib.load` + `pd.read_csv` on every request → performance bottleneck.
     - `backend/core/views.py`
-  - Gemini 에러 시 raw exception 문자열을 그대로 반환  
+  - When a Gemini error occurs, the raw exception string is returned.
     - `backend/core/views.py`
-  - CSRF middleware 중복 및 `csrf_exempt` 존재 → 보안 posture 혼재  
+  - Duplicate CSRF middleware and the presence of `csrf_exempt` result in an inconsistent security posture.
     - `backend/projecthive/settings.py`, `backend/core/views.py`
-- **가치**: 응답속도/비용/안정성 개선, 보안 강화, 운영 적합성 향상
+- **Value**: Improves response time, cost efficiency, and stability; strengthens security; and improves operational readiness.
 
 ### 5.3 Affected components (verified paths)
 - `backend/core/views.py` (SuggestionAPIView, generate_project_details)
@@ -438,7 +438,7 @@ Frontend:
   - Decide whether to keep CSRF for token-auth APIs (typically CSRF not required for Authorization header usage)
   - Align allowed origins with deployed frontend domain(s)
 
-**Open Decision**: 프론트 도메인(예: Vercel) 및 API base URL을 확정해야 실제 CORS allowlist를 정확히 설정 가능.
+**Open Decision**: The frontend domain (for example, Vercel) and API base URL must be confirmed before the CORS allowlist can be configured accurately.
 
 ### 5.5 Ordered development tasks
 
@@ -517,7 +517,7 @@ Frontend:
 
 ## 6. Cross-cutting Security Notes (Not part of E1–E3 but flagged by BA)
 
-> BA에서 `SECRET_KEY` 하드코딩 등 보안 이슈가 관찰되었으나, “Top 3 enhancements”에는 포함되지 않았음. 본 문서에서는 **리스크로 기록**하고, 별도 개선 항목으로 트래킹을 권장.
+> The BA observed security issues such as a hardcoded `SECRET_KEY`, but these were not included in the “Top 3 enhancements.” This document records them as **risks** and recommends tracking them as a separate improvement item.
 
 - Verified: `backend/projecthive/settings.py` has hardcoded `SECRET_KEY`
 - Recommended follow-up (Pending Approval as separate item):
