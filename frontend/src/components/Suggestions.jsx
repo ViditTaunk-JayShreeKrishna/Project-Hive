@@ -18,22 +18,7 @@ function Suggestions() {
   const viewDetails = async (proj) => {
     setLoadingProject(proj);
     try {
-      // Get CSRF token from cookies
-      const getCookie = (name) => {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== "") {
-          for (let cookie of document.cookie.split(";")) {
-            const trimmed = cookie.trim();
-            if (trimmed.startsWith(name + "=")) {
-              cookieValue = decodeURIComponent(trimmed.slice(name.length + 1));
-              break;
-            }
-          }
-        }
-        return cookieValue;
-      };
-
-      const csrfToken = getCookie('csrftoken');
+      const token = localStorage.getItem('accessToken');
 
       // Get skills from localStorage
       const savedSkills = JSON.parse(localStorage.getItem('skills') || '[]');
@@ -43,9 +28,8 @@ function Suggestions() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRFToken': csrfToken,
+          Authorization: `Bearer ${token}`,
         },
-        credentials: 'include',
         body: JSON.stringify({ title: proj, skills: savedSkills }),
       });
 
@@ -62,7 +46,7 @@ function Suggestions() {
       const data = await response.json();
       localStorage.setItem('selectedProjectDetails', JSON.stringify(data));
       localStorage.setItem('selectedProject', proj);
-      navigate(`/project/${data.id}`);
+      navigate(`/project/${data.project_id}`);
     } catch (error) {
       console.error('Fetch error:', error);
       alert('An unexpected error occurred. Check console for details.');

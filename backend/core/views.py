@@ -164,7 +164,9 @@ import json
 import openai
 from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.permissions import IsAuthenticated
 
 # views.py
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -209,20 +211,8 @@ from django.conf import settings
 # Configure Gemini
 genai.configure(api_key=settings.GEMINI_API_KEY)
 
-@csrf_exempt
-def generate_project_details(request):
-    if request.method == 'POST':
-        try:
-            data = json.loads(request.body)
-            title = data.get('title')
-            skills = data.get('skills', [])
-
-            if not title:
-                return JsonResponse({'error': 'Project title is required'}, status=400)
-
-            # 🔧 Gemini Prompt
-            prompt = f"""
-You are an expert project advisor. A student has selected the project: "{title}" and they have the following skills: {', '.join(skills)}.
+PROMPT_TEMPLATE = """
+You are an expert project advisor. A student has selected the project: "{title}" and they have the following skills: {skills}.
 
 Generate the project plan with the following structure:
 1. Title
@@ -237,32 +227,60 @@ Generate the project plan with the following structure:
 Be descriptive, clear, explanatory and use bullet points where needed. Keep it practical for a student-level project.
 """
 
-            # 🔁 Use Gemini model
-            model = genai.GenerativeModel("gemini-2.0-flash")
-            response = model.generate_content(prompt)
 
-            return JsonResponse({
-                'id': 1,
-                'title': title,
-                'description': response.text  # Gemini returns text
-            })
-
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return JsonResponse({'error': str(e)}, status=500)
-
-    return JsonResponse({'error': 'GET not allowed'}, status=405)
+def call_gemini(prompt):
+    model = genai.GenerativeModel("gemini-2.0-flash")
+    return model.generate_content(prompt).text
 
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def generate_project_details(request):
+    title = request.data.get('title')
+    skills = request.data.get('skills', [])
+    if not title:
+        return Response({'error': 'Project title is required'}, status=400)
+    if not isinstance(skills, list):
+        return Response({'error': 'skills must be a list'}, status=400)
+
+    try:
+        text = call_gemini(PROMPT_TEMPLATE.format(title=title, skills=', '.join(map(str, skills))))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return Response({'error': 'Failed to generate project details'}, status=500)
+
+    project = Project.objects.create(
+        user=request.user,
+        title=title,
+        description=text,
+        source='gemini',
+        input_skills=skills,
+    )
+    return Response({
+        'id': project.id,
+        'project_id': project.id,
+        'title': project.title,
+        'description': project.description,
+        'created_at': project.created_at,
+    })
 
 
+class ProjectListView(ListAPIView):
+    serializer_class = ProjectSerializer
+    permission_classes = [IsAuthenticated]
 
-class ProjectDetailView(APIView):
-    def get(self, request, pk):
-        project = get_object_or_404(Project, pk=pk)
-        serializer = ProjectSerializer(project)
-        return Response(serializer.data)
+    def get_queryset(self):
+        return Project.objects.filter(user=self.request.user)
+
+
+class ProjectDetailView(RetrieveAPIView):
+    serializer_class = ProjectSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Project.objects.filter(user=self.request.user)
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))  # Points to backend/core/
 PARENT_DIR = os.path.dirname(BASE_DIR)  # Points to backend/
