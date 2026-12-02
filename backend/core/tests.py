@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from rest_framework.test import APITestCase
 
 from .models import Project
@@ -8,6 +9,7 @@ from .models import Project
 
 class ProjectPersistenceTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.alice = User.objects.create_user("alice", "a@example.com", "pass12345!")
         self.bob = User.objects.create_user("bob", "b@example.com", "pass12345!")
 
@@ -44,7 +46,7 @@ class ProjectPersistenceTests(APITestCase):
     def test_generate_failure_is_safe_and_not_saved(self, _):
         self.login("alice")
         r = self.client.post("/api/generate-project-details/", {"title": "A"}, format="json")
-        self.assertEqual(r.status_code, 500)
+        self.assertEqual(r.status_code, 502)
         self.assertNotIn("secret", str(r.data))
         self.assertEqual(Project.objects.count(), 0)
 

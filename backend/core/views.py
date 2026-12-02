@@ -143,6 +143,11 @@ import joblib
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.throttling import UserRateThrottle
+import logging
+from .recommender import top_titles
+
+logger = logging.getLogger(__name__)
 
 # Get BASE_DIR as root (where manage.py is)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -164,7 +169,7 @@ import json
 import openai
 from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import IsAuthenticated
 
@@ -233,22 +238,38 @@ def call_gemini(prompt):
     return model.generate_content(prompt).text
 
 
+class GenerationThrottle(UserRateThrottle):
+    scope = 'ai_generation'
+
+
+MAX_SKILLS = 30
+MAX_SKILL_LEN = 50
+MAX_TITLE_LEN = 255
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@throttle_classes([GenerationThrottle])
 def generate_project_details(request):
     title = request.data.get('title')
     skills = request.data.get('skills', [])
-    if not title:
+    if not isinstance(title, str) or not title.strip():
         return Response({'error': 'Project title is required'}, status=400)
-    if not isinstance(skills, list):
-        return Response({'error': 'skills must be a list'}, status=400)
+    title = title.strip()
+    if len(title) > MAX_TITLE_LEN:
+        return Response({'error': f'title must be at most {MAX_TITLE_LEN} characters'}, status=400)
+    if (not isinstance(skills, list) or len(skills) > MAX_SKILLS
+            or not all(isinstance(s, str) and len(s) <= MAX_SKILL_LEN for s in skills)):
+        return Response(
+            {'error': f'skills must be a list of at most {MAX_SKILLS} strings of up to {MAX_SKILL_LEN} characters'},
+            status=400,
+        )
 
     try:
-        text = call_gemini(PROMPT_TEMPLATE.format(title=title, skills=', '.join(map(str, skills))))
+        text = call_gemini(PROMPT_TEMPLATE.format(title=title, skills=', '.join(skills)))
     except Exception:
-        import traceback
-        traceback.print_exc()
-        return Response({'error': 'Failed to generate project details'}, status=500)
+        logger.exception('Gemini generation failed')
+        return Response({'error': 'The AI service is temporarily unavailable. Please try again.'}, status=502)
 
     project = Project.objects.create(
         user=request.user,
@@ -282,46 +303,22 @@ class ProjectDetailView(RetrieveAPIView):
         return Project.objects.filter(user=self.request.user)
 
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))  # Points to backend/core/
-PARENT_DIR = os.path.dirname(BASE_DIR)  # Points to backend/
-
-MODEL_PATH = os.path.join(PARENT_DIR, 'project_suggestion_model.pkl')
-CSV_PATH = os.path.join(PARENT_DIR, 'project_dataset.csv')
-
-
 class SuggestionAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        skills = request.data.get('skills', [])
+        interests = request.data.get('interests', [])
+        difficulty = request.data.get('difficulty', 'Medium')
+        if not isinstance(skills, list) or not isinstance(interests, list):
+            return Response({'error': 'skills and interests must be lists'}, status=400)
+
         try:
-            data = request.data
-            skills = data.get('skills', [])
-            interests = data.get('interests', [])
-            difficulty = data.get('difficulty', 'Medium')
-            print("Received data:", request.data)
-
-            input_text = ' '.join(skills + interests + [difficulty])
-
-            # Load model and vectorizer
-            tfidf, model = joblib.load(MODEL_PATH)
-
-            # Load dataset
-            df = pd.read_csv(CSV_PATH)
-            df['combined_text'] = df['skills'] + ' ' + df['interests'] + ' ' + df['difficulty']
-
-            vectors = tfidf.transform(df['combined_text'])
-            input_vec = tfidf.transform([input_text])
-
-            scores = (vectors * input_vec.T).toarray().flatten()
-            top_indices = scores.argsort()[-5:][::-1]
-
-            suggestions = df.iloc[top_indices]['project_title'].tolist()
-            return Response({'projects': suggestions})
-
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return Response({'error': str(e)}, status=500)
+            input_text = ' '.join(map(str, skills + interests + [difficulty]))
+            return Response({'projects': top_titles(input_text)})
+        except Exception:
+            logger.exception('Suggestion failed')
+            return Response({'error': 'Failed to generate suggestions'}, status=500)
 
 from django.contrib.auth.models import User
 from django.core.mail import send_mail

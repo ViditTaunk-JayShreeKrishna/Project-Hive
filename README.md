@@ -70,3 +70,5 @@ All endpoints below require `Authorization: Bearer <access token>`.
 | GET | `/api/project/<id>/` | Legacy alias of the endpoint above. |
 
 **Data privacy:** projects are private to the user who generated them; other users receive 404.
+
+**Reliability notes:** the recommender model and dataset are loaded once per process (`backend/core/recommender.py`). `generate-project-details` validates input (title <= 255 chars, <= 30 skills of <= 50 chars), is throttled to 20/hour per user, and returns 502 with a generic message when the AI service fails. Set `CORS_EXTRA_ORIGINS` (comma-separated) to allow deployed frontend origins; CSRF trusted origins follow the same list.
