@@ -42,6 +42,18 @@
 
 ---
 
+## 🔑 Password Reset
+
+1. `POST /api/auth/password-reset/request/` with `{"email": "..."}`. Always returns 200 with a generic message, whether or not the email exists. Throttled to 10/hour per client.
+2. The user receives an email with a link: `<FRONTEND_BASE_URL>/reset-password?uid=<uid>&token=<token>` (valid for 1 hour, single use).
+3. `POST /api/auth/password-reset/confirm/` with `{"uid", "token", "new_password", "confirm_password"}`. Returns 200 on success, 400 for an invalid or expired link, a weak password, or mismatched passwords.
+
+`POST /api/reset_password/` is a deprecated alias of the request endpoint.
+
+**Email configuration (env vars):** `EMAIL_BACKEND` (defaults to the console backend, so emails print to the server log in development), `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`, `FRONTEND_BASE_URL`. Existing JWTs are not revoked when a password is reset.
+
+---
+
 ## 🧪 Setup & Installation
 
 ### 🐍 Backend Setup

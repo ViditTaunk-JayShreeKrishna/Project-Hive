@@ -22,7 +22,7 @@ from .views import SignupAPIView
 from .views import SuggestionAPIView
 from .views import SignupAPIView, CustomTokenView
 from django.urls import path
-from .views import ResetPasswordView
+from .views import ResetPasswordView, PasswordResetRequestView, PasswordResetConfirmView
 from django.urls import path, re_path
 from .views import SignupAPIView, CustomTokenView, SuggestionAPIView, FrontendAppView
 from django.urls import path
@@ -40,6 +40,8 @@ urlpatterns = [
     path('login/', CustomTokenView.as_view()),  # ✅ Custom login view
     path('suggest/', SuggestionAPIView.as_view()),
     path('reset_password/', ResetPasswordView.as_view(), name='reset-password'),
+    path('auth/password-reset/request/', PasswordResetRequestView.as_view(), name='password-reset-request'),
+    path('auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
     path('get-csrf-token/', csrf_token_view),
     path("generate-project-details/", generate_project_details, name="generate_project_details"),
     path('project/<int:pk>/', ProjectDetailView.as_view(), name='project-detail'),

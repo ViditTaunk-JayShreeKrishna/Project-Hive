@@ -5,6 +5,7 @@ import Login from "./components/Login";
 import Skills from "./components/Skills"
 import Signup from "./components/Signup";
 import ForgotPassword from "./components/ForgotPassword";
+import ResetPassword from "./components/ResetPassword";
 import ProjectDetails from "./components/ProjectDetails";
 import Suggestions from "./components/Suggestions";
 import PrivateRoute from "./components/PrivateRoute";
@@ -18,6 +19,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/skills" element={<Skills />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/project/:id" element={<ProjectDetails />} />
         <Route path="/suggestions" element={<PrivateRoute><Suggestions /></PrivateRoute>} />
       </Routes>
