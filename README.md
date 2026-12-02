@@ -53,3 +53,20 @@ env\Scripts\activate    # For Windows
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py runserver
+
+```
+
+---
+
+## 📡 API Reference
+
+All endpoints below require `Authorization: Bearer <access token>`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/generate-project-details/` | Body `{"title": str, "skills": [str]}`. Generates a plan with Gemini, saves it for the current user, returns `project_id` (and `id`, kept for compatibility), `title`, `description`, `created_at`. |
+| GET | `/api/projects/` | Paginated (`?page=N`, 10 per page) list of the current user's saved projects, newest first. |
+| GET | `/api/projects/<id>/` | One saved project. Returns 404 if it belongs to another user. |
+| GET | `/api/project/<id>/` | Legacy alias of the endpoint above. |
+
+**Data privacy:** projects are private to the user who generated them; other users receive 404.

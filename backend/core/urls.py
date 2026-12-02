@@ -26,7 +26,7 @@ from .views import ResetPasswordView
 from django.urls import path, re_path
 from .views import SignupAPIView, CustomTokenView, SuggestionAPIView, FrontendAppView
 from django.urls import path
-from .views import ProjectDetailView
+from .views import ProjectDetailView, ProjectListView
 from django.urls import path
 from .views import generate_project_details
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -42,6 +42,8 @@ urlpatterns = [
     path('reset_password/', ResetPasswordView.as_view(), name='reset-password'),
     path('get-csrf-token/', csrf_token_view),
     path("generate-project-details/", generate_project_details, name="generate_project_details"),
+    path('projects/', ProjectListView.as_view(), name='project-list'),
+    path('projects/<int:pk>/', ProjectDetailView.as_view(), name='project-detail-v2'),
     path('project/<int:pk>/', ProjectDetailView.as_view(), name='project-detail'),
     re_path(r'^(?!api/).*$', FrontendAppView.as_view()),
 ]

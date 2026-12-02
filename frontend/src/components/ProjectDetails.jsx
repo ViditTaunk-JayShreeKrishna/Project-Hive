@@ -1,17 +1,34 @@
 import React, { useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
+import BASE_URL from '../config';
 
 function ProjectDetails() {
+  const { id } = useParams();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    const data = JSON.parse(localStorage.getItem('selectedProjectDetails'));
-    if (data) {
-      setTitle(data.title);
-      setDescription(data.description);
-    }
-  }, []);
+    const token = localStorage.getItem('accessToken');
+    axios
+      .get(`${BASE_URL}/api/projects/${id}/`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => {
+        setTitle(res.data.title);
+        setDescription(res.data.description);
+      })
+      .catch(() => setError('Project not found.'));
+  }, [id]);
+
+  if (error) {
+    return (
+      <div className="p-8 text-center text-gray-700">
+        <p className="mb-4">{error}</p>
+        <Link to="/my-projects" className="text-indigo-600 hover:underline">Back to My Projects</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 max-w-4xl mx-auto bg-gradient-to-r from-purple-50 via-indigo-50 to-pink-50 rounded-xl shadow-lg border border-gray-300 transition-transform hover:scale-105 hover:shadow-xl">
