@@ -55,19 +55,19 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 from corsheaders.defaults import default_headers
 CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOWED_ORIGINS=['http://localhost:3000']
+CORS_ALLOWED_ORIGINS = ['http://localhost:3000'] + [
+    o.strip() for o in os.getenv('CORS_EXTRA_ORIGINS', '').split(',') if o.strip()
+]
 CORS_ALLOW_HEADERS = list(default_headers) + [
     'X-CSRFToken',
 ]
-CSRF_TRUSTED_ORIGINS=['http://localhost:3000']
+CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 LOGGING = {
     'version': 1,
     'handlers': {
@@ -91,6 +91,7 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 10,
+    'DEFAULT_THROTTLE_RATES': {'ai_generation': '20/hour'},
 }
 
 TEMPLATES = [
