@@ -1,0 +1,12 @@
+{
+  "name": "project-hive-e2e-playwright",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Playwright API-level E2E tests for Project-Hive (generated artefacts – not executed here)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.46.0"
+  }
+}
